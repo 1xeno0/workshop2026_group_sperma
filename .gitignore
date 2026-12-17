@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+# Raw downloads: regenerate with datasets/<folder>/download.py (owid_co2.json exceeds GitHub's 100 MB file limit).
+# Each folder's processed.json is small and committed.
+datasets/d1_co2/owid_co2.json
+datasets/d2_energy/owid_energy.json
+datasets/d3_gdp/gdp_per_capita_worldbank.json
+datasets/d4_life_expectancy/life_expectancy.json
+datasets/d5_poverty/world_bank_pip_poverty.json
+datasets/d5_poverty/world_bank_pip_inequality.json

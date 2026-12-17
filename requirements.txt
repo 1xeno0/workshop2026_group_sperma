@@ -1,0 +1,8 @@
+pandas
+pyarrow
+requests
+flask
+flask-cors
+gunicorn
+numpy
+scipy
