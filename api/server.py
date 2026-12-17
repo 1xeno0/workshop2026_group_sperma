@@ -1,7 +1,6 @@
 """Flask API app (started by api.py in the repo root).
 
-Dev (repo root):  .venv/bin/python api.py                    -> http://127.0.0.1:7788
-Production:       .venv/bin/gunicorn -b 0.0.0.0:$PORT api.server:app
+Run (repo root):  python3 api.py   (waitress, http://127.0.0.1:7788)
 
 Env:
   PORT          listen port for `python api.py` (default 7788)

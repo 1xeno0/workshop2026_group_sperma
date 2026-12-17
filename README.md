@@ -84,56 +84,83 @@ Check: `curl http://127.0.0.1:7788/api/health` → `{"status":"ok", ...}`. Windo
 
 ```bash
 cd ../workshop2026_group_sperma_website
-cp .env.example .env.local                    # NEXT_PUBLIC_API_URL=http://localhost:7788
+cp .env.example .env.local                    # API_URL=http://localhost:7788
 npm install
 npm run dev                                   # http://localhost:3000
 ```
 
-### Setting the IP / port
+The website never calls the Flask API from the browser: the browser calls the site's own `/api/*`, and the Next.js server proxies it to `API_URL` (rewrite in `next.config.ts`). So only the **website** has to be reachable by visitors; the API only has to be reachable by the website server, and CORS is not involved.
 
-By default the API only listens on `127.0.0.1` (this computer). To open it to other devices on your network (e.g. teammates during the presentation):
+### Setting the IP / port (other devices on your network)
 
-1. Find your IP: macOS `ipconfig getifaddr en0`, Linux `hostname -I`, Windows `ipconfig` (IPv4 Address). Example below: `192.168.1.50`.
-2. Start the API on all interfaces and allow the website origin:
-
-   ```bash
-   HOST=0.0.0.0 PORT=7788 CORS_ORIGINS=http://192.168.1.50:3000,http://localhost:3000 .venv/bin/python api.py
-   ```
-
-   Windows PowerShell: `$env:HOST="0.0.0.0"; $env:CORS_ORIGINS="http://192.168.1.50:3000,http://localhost:3000"; .venv\Scripts\python api.py`
-3. Point the website at that IP in `workshop2026_group_sperma_website/.env.local`:
-
-   ```bash
-   NEXT_PUBLIC_API_URL=http://192.168.1.50:7788
-   ```
-
-4. Build and serve the website on all interfaces (`next` binds to `0.0.0.0` by default; `-p` changes the port):
+1. Find your IP: macOS `ipconfig getifaddr en0`, Linux `hostname -I`, Windows `ipconfig` (IPv4 Address). Example: `192.168.1.50`.
+2. Run the API as usual (`python3 api.py`, stays on `127.0.0.1:7788`; change the port with `PORT=...`).
+3. Build and serve the website (`next` binds to `0.0.0.0` by default; `-p` changes the port):
 
    ```bash
    npm run build && npm start -- -p 3000
    ```
 
-   Open `http://192.168.1.50:3000` from any device on the same network. `NEXT_PUBLIC_API_URL` is baked in at build time, so rebuild after changing it. Use `npm start` rather than `npm run dev` for other devices: the dev server blocks non-localhost origins unless they are listed in `allowedDevOrigins` in `next.config.ts`.
-
-If other devices can't connect, allow ports 7788 and 3000 through the OS firewall.
+4. Open `http://192.168.1.50:3000` from any device on the same network. Use `npm start` rather than `npm run dev` for other devices: the dev server blocks non-localhost origins unless they are listed in `allowedDevOrigins` in `next.config.ts`. If they can't connect, allow port 3000 through the OS firewall.
 
 ## Environment variables (API)
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `PORT` | `7788` | Port for `python api.py` (most hosts inject their own) |
-| `HOST` | `127.0.0.1` | Bind address for `python api.py`; use `0.0.0.0` in containers |
-| `CORS_ORIGINS` | any `localhost` / `127.0.0.1` origin | Comma-separated website origins allowed to call the API, e.g. `https://sperma.vercel.app` |
+| `PORT` | `7788` | Port for `python3 api.py` (Render/Railway inject their own) |
+| `HOST` | `127.0.0.1` | Bind address; use `0.0.0.0` on a server |
+| `THREADS` | `4` | Worker threads of the waitress server |
+| `CORS_ORIGINS` | any `localhost` / `127.0.0.1` origin | Only for browsers calling the API directly (the website proxies, so it doesn't need this). Comma-separated origins |
 
 ## Hosting
 
-1. **API** (Render / Railway / Fly.io / any VPS): deploy this repo as a Python web service.
-   - Build: `pip install -r requirements.txt`
-   - Start: `gunicorn -b 0.0.0.0:$PORT api.server:app`
-   - Env: `CORS_ORIGINS=https://<your-website-domain>`
-   - Check: `https://<api-domain>/api/health`
-2. **Website** (Vercel): import `workshop2026_group_sperma_website`, set `NEXT_PUBLIC_API_URL=https://<api-domain>`, deploy. Changing the variable needs a redeploy (it is baked into the bundle).
-3. Order: API first (to know its URL), then the website, then put the website URL into the API's `CORS_ORIGINS` and restart the API.
+Deployed website: <https://workshop2026-group-sperma-website.vercel.app/> (Vercel), API on your own server over plain `http`.
+
+`python3 api.py` serves the app with [waitress](https://docs.pylonsproject.org/projects/waitress/), a production WSGI server, so the same command is used on the server.
+
+### 1. API on the server
+
+```bash
+sudo apt update && sudo apt install -y python3 python3-venv git
+git clone <url>/workshop2026_group_sperma.git && cd workshop2026_group_sperma
+python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+HOST=0.0.0.0 .venv/bin/python3 api.py
+curl http://<server-ip>:7788/api/health    # from another machine
+sudo ufw allow 7788/tcp                    # + the provider's firewall / security group
+```
+
+To keep it running after logout and reboot, create `/etc/systemd/system/sperma-api.service` (adjust user and paths):
+
+```ini
+[Unit]
+Description=Workshop 2026 Flask API
+After=network.target
+
+[Service]
+User=ubuntu
+WorkingDirectory=/home/ubuntu/workshop2026_group_sperma
+Environment=HOST=0.0.0.0
+Environment=PORT=7788
+ExecStart=/home/ubuntu/workshop2026_group_sperma/.venv/bin/python3 api.py
+Restart=always
+
+[Install]
+WantedBy=multi-user.target
+```
+
+```bash
+sudo systemctl daemon-reload && sudo systemctl enable --now sperma-api
+journalctl -u sperma-api -f                                         # logs
+git pull && sudo systemctl restart sperma-api                       # update
+```
+
+### 2. Website on Vercel
+
+1. Vercel → `workshop2026-group-sperma-website` → Settings → Environment Variables: add `API_URL` = `http://<server-ip>:7788` (Production and Preview).
+2. Deployments → latest → ⋯ → **Redeploy** (`API_URL` is read at build time).
+3. Check <https://workshop2026-group-sperma-website.vercel.app/api/health> returns `{"status":"ok",…}`, then open the site.
+
+The HTTPS site can use the plain-http API because Vercel's servers make the request, not the visitor's browser (no mixed-content block).
 
 ## API
 

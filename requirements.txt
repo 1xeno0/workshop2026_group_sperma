@@ -3,6 +3,6 @@ pyarrow
 requests
 flask
 flask-cors
-gunicorn
+waitress
 numpy
 scipy
